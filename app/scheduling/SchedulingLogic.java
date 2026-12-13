@@ -1,8 +1,10 @@
 package scheduling;
 
+import java.math.BigInteger;
 import java.time.DayOfWeek;
 import java.util.Collections;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -93,6 +95,30 @@ public final class SchedulingLogic {
      */
     public static String formatDays(Set<DayOfWeek> days) {
         return Section.formatDays(days);
+    }
+
+    /**
+     * Counts the raw section combinations before checking schedule conflicts.
+     *
+     * @param sectionsPerCourse one list of available sections per course
+     * @return the product of the available section counts
+     * @throws IllegalArgumentException if the input or a course list is null
+     */
+    public static BigInteger countCombinations(List<List<Section>> sectionsPerCourse) {
+        if (sectionsPerCourse == null) {
+            throw new IllegalArgumentException("sectionsPerCourse must not be null.");
+        }
+        BigInteger total = BigInteger.ONE;
+        for (List<Section> sections : sectionsPerCourse) {
+            if (sections == null) {
+                throw new IllegalArgumentException("A course section list must not be null.");
+            }
+            total = total.multiply(BigInteger.valueOf(sections.size()));
+            if (total.signum() == 0) {
+                return BigInteger.ZERO;
+            }
+        }
+        return total;
     }
 
     private static void addDayToken(String token, EnumSet<DayOfWeek> days) {
