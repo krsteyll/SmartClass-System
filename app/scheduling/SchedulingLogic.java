@@ -1,0 +1,180 @@
+package scheduling;
+
+import java.time.DayOfWeek;
+import java.util.Collections;
+import java.util.EnumSet;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Pure Java utilities and algorithms for building conflict-free class schedules.
+ */
+public final class SchedulingLogic {
+    private static final Pattern TIME_PATTERN =
+            Pattern.compile("^(\\d{1,2}):(\\d{2})\\s*(AM|PM)$", Pattern.CASE_INSENSITIVE);
+
+    private SchedulingLogic() {
+    }
+
+    /**
+     * Converts a 12-hour clock time to minutes after midnight.
+     *
+     * @param time a time such as {@code 8:00 AM}
+     * @return minutes after midnight
+     * @throws IllegalArgumentException if the time is missing, malformed, or out of range
+     */
+    public static int toMinutes(String time) {
+        if (time == null || time.trim().isEmpty()) {
+            throw new IllegalArgumentException("Time must not be empty; expected a value such as 8:00 AM.");
+        }
+        String normalized = time.trim();
+        Matcher matcher = TIME_PATTERN.matcher(normalized);
+        if (!matcher.matches()) {
+            throw new IllegalArgumentException("Invalid time \"" + normalized
+                    + "\"; expected h:mm AM/PM, for example 8:00 AM.");
+        }
+        int hour = Integer.parseInt(matcher.group(1));
+        int minute = Integer.parseInt(matcher.group(2));
+        if (hour < 1 || hour > 12 || minute > 59) {
+            throw new IllegalArgumentException("Time \"" + normalized
+                    + "\" is out of range; hours must be 1-12 and minutes 00-59.");
+        }
+        hour %= 12;
+        if (matcher.group(3).equalsIgnoreCase("PM")) {
+            hour += 12;
+        }
+        return hour * 60 + minute;
+    }
+
+    /**
+     * Formats minutes after midnight as a 12-hour clock time.
+     *
+     * @param minutes minutes after midnight, from 0 through 1439
+     * @return formatted time such as {@code 8:00 AM}
+     * @throws IllegalArgumentException if minutes is outside one day
+     */
+    public static String toTimeString(int minutes) {
+        return Section.formatTime(minutes);
+    }
+
+    /**
+     * Parses day names, delimited names, or compact day codes into an immutable set.
+     * Compact examples include {@code MWF} and {@code TTh}; delimited examples include
+     * {@code Mon/Wed}.
+     *
+     * @param text day names or codes
+     * @return selected days in weekday order
+     * @throws IllegalArgumentException if the input is empty or contains an unknown day
+     */
+    public static Set<DayOfWeek> parseDays(String text) {
+        if (text == null || text.trim().isEmpty()) {
+            throw new IllegalArgumentException("Days must not be empty; use a value such as MWF or Mon/Wed.");
+        }
+        EnumSet<DayOfWeek> days = EnumSet.noneOf(DayOfWeek.class);
+        String[] tokens = text.trim().split("[,;/\\s]+");
+        for (String token : tokens) {
+            if (token.isEmpty()) {
+                continue;
+            }
+            addDayToken(token, days);
+        }
+        if (days.isEmpty()) {
+            throw new IllegalArgumentException("Days must include at least one weekday.");
+        }
+        return Collections.unmodifiableSet(EnumSet.copyOf(days));
+    }
+
+    /**
+     * Formats selected days using compact codes such as {@code MWF} or {@code TTh}.
+     *
+     * @param days days to format
+     * @return compact day string
+     */
+    public static String formatDays(Set<DayOfWeek> days) {
+        return Section.formatDays(days);
+    }
+
+    private static void addDayToken(String token, EnumSet<DayOfWeek> days) {
+        DayOfWeek namedDay = namedDay(token);
+        if (namedDay != null) {
+            days.add(namedDay);
+            return;
+        }
+
+        String code = token.toLowerCase();
+        int position = 0;
+        while (position < code.length()) {
+            char current = code.charAt(position);
+            switch (current) {
+                case 'm':
+                    days.add(DayOfWeek.MONDAY);
+                    position++;
+                    break;
+                case 't':
+                    if (position + 1 < code.length() && code.charAt(position + 1) == 'h') {
+                        days.add(DayOfWeek.THURSDAY);
+                        position += 2;
+                    } else {
+                        days.add(DayOfWeek.TUESDAY);
+                        position++;
+                    }
+                    break;
+                case 'w':
+                    days.add(DayOfWeek.WEDNESDAY);
+                    position++;
+                    break;
+                case 'f':
+                    days.add(DayOfWeek.FRIDAY);
+                    position++;
+                    break;
+                case 's':
+                    if (position + 1 < code.length() && code.charAt(position + 1) == 'a') {
+                        days.add(DayOfWeek.SATURDAY);
+                        position += 2;
+                    } else if (position + 1 < code.length() && code.charAt(position + 1) == 'u') {
+                        days.add(DayOfWeek.SUNDAY);
+                        position += 2;
+                    } else {
+                        days.add(DayOfWeek.SUNDAY);
+                        position++;
+                    }
+                    break;
+                default:
+                    throw unknownDay(token);
+            }
+        }
+    }
+
+    private static DayOfWeek namedDay(String token) {
+        String name = token.toLowerCase();
+        if (name.equals("mon") || name.equals("monday")) {
+            return DayOfWeek.MONDAY;
+        }
+        if (name.equals("tue") || name.equals("tues") || name.equals("tuesday")) {
+            return DayOfWeek.TUESDAY;
+        }
+        if (name.equals("wed") || name.equals("wednesday")) {
+            return DayOfWeek.WEDNESDAY;
+        }
+        if (name.equals("thu") || name.equals("thur") || name.equals("thurs")
+                || name.equals("thursday")) {
+            return DayOfWeek.THURSDAY;
+        }
+        if (name.equals("fri") || name.equals("friday")) {
+            return DayOfWeek.FRIDAY;
+        }
+        if (name.equals("sat") || name.equals("saturday")) {
+            return DayOfWeek.SATURDAY;
+        }
+        if (name.equals("sun") || name.equals("sunday")) {
+            return DayOfWeek.SUNDAY;
+        }
+        return null;
+    }
+
+    private static IllegalArgumentException unknownDay(String token) {
+        return new IllegalArgumentException("Unknown day code \"" + token
+                + "\"; use M, T, W, Th, F, Sa, S or full day names.");
+    }
+}
