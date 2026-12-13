@@ -14,6 +14,12 @@ import scheduling.Section;
  */
 final class SchedulingAdapter implements SolverEngine {
 
+    /**
+     * Converts GUI model objects to pure sections, runs the scheduler, and maps results back.
+     *
+     * @param subjects sections grouped by course in the existing GUI model
+     * @return the result shape expected by the existing GUI
+     */
     @Override
     public SolveResult solve(List<List<ClassSection>> subjects) {
         if (subjects == null) {
