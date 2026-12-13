@@ -2,6 +2,7 @@ package scheduling;
 
 import java.math.BigInteger;
 import java.time.DayOfWeek;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
@@ -119,6 +120,67 @@ public final class SchedulingLogic {
             }
         }
         return total;
+    }
+
+    /**
+     * Generates every conflict-free schedule, choosing exactly one section per course.
+     *
+     * @param sectionsPerCourse one list of available sections per course
+     * @return all complete schedules without overlapping meetings
+     * @throws IllegalArgumentException if the input, a course list, or a section is null
+     */
+    public static List<List<Section>> generateSchedules(List<List<Section>> sectionsPerCourse) {
+        validateSections(sectionsPerCourse);
+        List<List<Section>> results = new ArrayList<List<Section>>();
+        new BacktrackingRun(sectionsPerCourse).backtrack(0, new ArrayList<Section>(), results);
+        return results;
+    }
+
+    private static void validateSections(List<List<Section>> sectionsPerCourse) {
+        if (sectionsPerCourse == null) {
+            throw new IllegalArgumentException("sectionsPerCourse must not be null.");
+        }
+        for (List<Section> courseSections : sectionsPerCourse) {
+            if (courseSections == null) {
+                throw new IllegalArgumentException("A course section list must not be null.");
+            }
+            if (courseSections.contains(null)) {
+                throw new IllegalArgumentException("A course section list must not contain null sections.");
+            }
+        }
+    }
+
+    private static final class BacktrackingRun {
+        private final List<List<Section>> sectionsPerCourse;
+
+        private BacktrackingRun(List<List<Section>> sectionsPerCourse) {
+            this.sectionsPerCourse = sectionsPerCourse;
+        }
+
+        private void backtrack(int courseIndex, List<Section> current, List<List<Section>> results) {
+            if (courseIndex == sectionsPerCourse.size()) {
+                results.add(new ArrayList<Section>(current));
+                return;
+            }
+            for (Section candidate : sectionsPerCourse.get(courseIndex)) {
+                if (firstConflict(candidate, current) != null) {
+                    // Prune immediately: no schedule below this candidate can be valid.
+                    continue;
+                }
+                current.add(candidate);
+                backtrack(courseIndex + 1, current, results);
+                current.remove(current.size() - 1);
+            }
+        }
+    }
+
+    private static Section firstConflict(Section candidate, List<Section> current) {
+        for (Section chosen : current) {
+            if (candidate.overlaps(chosen)) {
+                return chosen;
+            }
+        }
+        return null;
     }
 
     private static void addDayToken(String token, EnumSet<DayOfWeek> days) {
