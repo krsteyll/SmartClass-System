@@ -14,6 +14,7 @@ import java.util.Set;
 public final class Section {
     private final String courseCode;
     private final String sectionId;
+    // These scalar fields describe the first meeting; meetings retains every recurring pattern.
     private final Set<DayOfWeek> days;
     private final int startMinutes;
     private final int endMinutes;

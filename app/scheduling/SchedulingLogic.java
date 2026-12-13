@@ -43,6 +43,7 @@ public final class SchedulingLogic {
             throw new IllegalArgumentException("Time \"" + normalized
                     + "\" is out of range; hours must be 1-12 and minutes 00-59.");
         }
+        // Convert 12 to 0 first; adding 12 below then handles noon but not midnight.
         hour %= 12;
         if (matcher.group(3).equalsIgnoreCase("PM")) {
             hour += 12;
@@ -114,6 +115,7 @@ public final class SchedulingLogic {
             if (sections == null) {
                 throw new IllegalArgumentException("A course section list must not be null.");
             }
+            // BigInteger keeps the product exact, and ONE is the empty-list identity.
             total = total.multiply(BigInteger.valueOf(sections.size()));
             if (total.signum() == 0) {
                 return BigInteger.ZERO;
@@ -159,6 +161,7 @@ public final class SchedulingLogic {
             int count = courseSections.size();
             explanation.append(courseName).append(": ").append(count)
                     .append(count == 1 ? " section\n" : " sections\n");
+            // Keep each factor in input order so the displayed product is easy to follow.
             if (multiplication.length() > 0) {
                 multiplication.append(" x ");
             }
@@ -177,6 +180,7 @@ public final class SchedulingLogic {
         List<List<Section>> results = new ArrayList<List<Section>>();
         BacktrackingRun run = new BacktrackingRun(sectionsPerCourse, explanation);
         run.backtrack(0, new ArrayList<Section>(), results);
+        // Report candidate rejections separately from the raw combinations and valid schedules.
         explanation.append("\nFinal summary: ").append(total).append(" total combination(s), ")
                 .append(results.size()).append(" valid schedule(s), ")
                 .append(run.prunedCount).append(" pruned candidate branch(es).\n");
@@ -209,6 +213,7 @@ public final class SchedulingLogic {
 
         private void backtrack(int courseIndex, List<Section> current, List<List<Section>> results) {
             if (courseIndex == sectionsPerCourse.size()) {
+                // Save a snapshot because current is mutated as recursion unwinds.
                 results.add(new ArrayList<Section>(current));
                 if (explanation != null) {
                     explanation.append("Valid schedule #").append(results.size()).append(": ")
@@ -219,7 +224,7 @@ public final class SchedulingLogic {
             for (Section candidate : sectionsPerCourse.get(courseIndex)) {
                 Section conflict = firstConflict(candidate, current);
                 if (conflict != null) {
-                    // Prune immediately: no schedule below this candidate can be valid.
+                    // Report the rejected and chosen sections, then prune before exploring descendants.
                     prunedCount++;
                     if (explanation != null) {
                         explanation.append("Pruned ").append(candidate).append(" because it conflicts with ")
