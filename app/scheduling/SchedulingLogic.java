@@ -132,8 +132,55 @@ public final class SchedulingLogic {
     public static List<List<Section>> generateSchedules(List<List<Section>> sectionsPerCourse) {
         validateSections(sectionsPerCourse);
         List<List<Section>> results = new ArrayList<List<Section>>();
-        new BacktrackingRun(sectionsPerCourse).backtrack(0, new ArrayList<Section>(), results);
+        new BacktrackingRun(sectionsPerCourse, null)
+                .backtrack(0, new ArrayList<Section>(), results);
         return results;
+    }
+
+    /**
+     * Counts combinations, generates schedules, and builds a detailed plain-text trace.
+     *
+     * @param sectionsPerCourse one list of available sections per course
+     * @return schedules, raw combination count, and the explanation
+     * @throws IllegalArgumentException if the input, a course list, or a section is null
+     */
+    public static ScheduleResult generateWithExplanation(List<List<Section>> sectionsPerCourse) {
+        validateSections(sectionsPerCourse);
+        BigInteger total = countCombinations(sectionsPerCourse);
+        StringBuilder explanation = new StringBuilder();
+        explanation.append("STEP 1: COUNT COMBINATIONS\n");
+        explanation.append("-------------------------\n");
+
+        StringBuilder multiplication = new StringBuilder();
+        for (int i = 0; i < sectionsPerCourse.size(); i++) {
+            List<Section> courseSections = sectionsPerCourse.get(i);
+            String courseName = courseSections.isEmpty()
+                    ? "Course " + (i + 1) : courseSections.get(0).getCourseCode();
+            int count = courseSections.size();
+            explanation.append(courseName).append(": ").append(count)
+                    .append(count == 1 ? " section\n" : " sections\n");
+            if (multiplication.length() > 0) {
+                multiplication.append(" x ");
+            }
+            multiplication.append(count);
+        }
+        if (multiplication.length() == 0) {
+            multiplication.append('1');
+        }
+        explanation.append("Total raw combinations: ").append(multiplication)
+                .append(" = ").append(total).append("\n\n");
+        explanation.append("STEP 2: GENERATE CONFLICT-FREE SCHEDULES\n");
+        explanation.append("----------------------------------------\n");
+        explanation.append("Overlap rule: shared day and start1 < end2 and start2 < end1.\n");
+        explanation.append("Back-to-back meetings do not overlap.\n");
+
+        List<List<Section>> results = new ArrayList<List<Section>>();
+        BacktrackingRun run = new BacktrackingRun(sectionsPerCourse, explanation);
+        run.backtrack(0, new ArrayList<Section>(), results);
+        explanation.append("\nFinal summary: ").append(total).append(" total combination(s), ")
+                .append(results.size()).append(" valid schedule(s), ")
+                .append(run.prunedCount).append(" pruned candidate branch(es).\n");
+        return new ScheduleResult(results, total, explanation.toString());
     }
 
     private static void validateSections(List<List<Section>> sectionsPerCourse) {
@@ -152,19 +199,32 @@ public final class SchedulingLogic {
 
     private static final class BacktrackingRun {
         private final List<List<Section>> sectionsPerCourse;
+        private final StringBuilder explanation;
+        private int prunedCount;
 
-        private BacktrackingRun(List<List<Section>> sectionsPerCourse) {
+        private BacktrackingRun(List<List<Section>> sectionsPerCourse, StringBuilder explanation) {
             this.sectionsPerCourse = sectionsPerCourse;
+            this.explanation = explanation;
         }
 
         private void backtrack(int courseIndex, List<Section> current, List<List<Section>> results) {
             if (courseIndex == sectionsPerCourse.size()) {
                 results.add(new ArrayList<Section>(current));
+                if (explanation != null) {
+                    explanation.append("Valid schedule #").append(results.size()).append(": ")
+                            .append(current).append('\n');
+                }
                 return;
             }
             for (Section candidate : sectionsPerCourse.get(courseIndex)) {
-                if (firstConflict(candidate, current) != null) {
+                Section conflict = firstConflict(candidate, current);
+                if (conflict != null) {
                     // Prune immediately: no schedule below this candidate can be valid.
+                    prunedCount++;
+                    if (explanation != null) {
+                        explanation.append("Pruned ").append(candidate).append(" because it conflicts with ")
+                                .append(conflict).append(".\n");
+                    }
                     continue;
                 }
                 current.add(candidate);
